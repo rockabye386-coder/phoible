@@ -15,7 +15,6 @@ cp vercel/python-version .python-version
 # (it is imported directly from ./phoible)
 grep -v -i -E '^(selenium|trio|trio-websocket|websocket-client|outcome|pytest|pytest-.*|coverage|flake8|pyflakes|pycodestyle|mccabe|tox|iniconfig|pluggy|pysocks|wsproto|h11|sortedcontainers|-e )' requirements-render.txt > requirements.txt
 rm -rf vercel docker Dockerfile .dockerignore render.yaml requirements-render.txt requirements.txt.bak tests docs .github run-locally.sh tox.ini RELEASING.md replacements.json
-rm -rf phoible/scripts phoible/egg-info
 cat > .vercelignore <<'IGN'
 tests
 docs
