@@ -46,3 +46,38 @@ Tested on Debian 13 with Python 3.13 and PostgreSQL 17. `./run-locally.sh` does 
    pserve development.ini --server-name=public
    ```
 5. Tests: `python -m pytest -m "not selenium" --no-cov`
+
+Admin
+-----
+
+A password-protected admin area at http://localhost:6543/admin lets you add data through forms:
+
+| URL | What |
+| --- | --- |
+| `/admin` | Dashboard: links to the forms and a list of everything added through the admin, with *Edit* / *Delete* buttons |
+| `/admin/languages/new` | Add a language: Glottocode (used as ID), name, ISO 639-3, macroarea, latitude/longitude, family (existing or new Glottocode + name) |
+| `/admin/segments/new` | Add a segment: IPA symbol (stored as NFD), description (defaults to the Unicode character names; the ID is its MD5 hash, as in PHOIBLE), class and the 37 distinctive features (`+`, `-`, `0` or contours like `-,+`). Defaults are the most common value per feature for the class; values can be copied from an existing segment |
+| `/admin/inventories/new` | Add an inventory for an existing language: contributor, name, URL, existing source keys and/or new BibTeX entries, and segments picked from the existing ones (search by IPA symbol, diacritic-insensitive, or paste a space-separated list), each with *marginal* and allophones. Consonant/vowel/tone counts are computed |
+
+**Password.** Taken from the `phoible.admin_password` setting in `development.ini`, else from the
+environment variable `PHOIBLE_ADMIN_PASSWORD`, else from the file `.admin_password` in the repository root
+(`phoible.admin_password_file`). That file is generated with a random password (mode 600) on first start
+and is git-ignored. Log in at `/admin/login`; the session cookie is signed with a key derived from the
+password (changing the password logs everyone out) and expires after 8 hours. All forms are protected with
+CSRF tokens. When logged in, an *Admin* item appears on the right of the navigation bar.
+
+**Where the data goes.** Every add/edit/delete is written to the PostgreSQL database with the app's
+clld/phoible models, so it shows up on the public pages immediately (language, inventory and segment pages,
+the lists and the maps; segment frequencies and inventory counts are updated). The same rows are written to
+the CLDF dataset that `clld initdb` loads (`phoible.cldf_dir`, default `../phoible-data/phoible-cldf/cldf`):
+`languages.csv`, `parameters.csv`, `contributions.csv`, `values.csv` and `sources.bib`. The IDs of items
+added through the admin are kept in `admin-additions.json` in the same directory, so `./run-locally.sh initdb`
+rebuilds them exactly as entered (they are not overwritten from Glottolog) and they stay editable.
+File writes are undone if the database transaction fails.
+
+Only items added through the admin can be edited or deleted there; the original PHOIBLE data is read-only.
+A language can only be deleted once it has no inventories, a segment only if no inventory uses it. Deleting
+an inventory also removes sources that were added with it and are no longer used.
+
+Tests: `python -m pytest -m "not selenium" --no-cov` (the admin round-trip test writes to the database and
+deletes its data again; its CSV writes go to a temporary copy of the CLDF directory).

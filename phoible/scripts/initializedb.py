@@ -82,6 +82,50 @@ def bibtex2source(rec):  # pragma: no cover
         **fields)
 
 
+def admin_additions(ds):  # pragma: no cover
+    p = Path(str(ds.directory)) / 'admin-additions.json'
+    return load(p) if p.exists() else {}
+
+
+def complete_languages_from_cldf(data, ds):  # pragma: no cover
+    """Complete languages from languages.csv that were not completed from Glottolog.
+
+    That is languages added through the admin area and languages whose Glottocode is not in
+    the Glottolog version used. Languages found in Glottolog are left untouched.
+    """
+    from clld.web.icon import ORDERED_ICONS
+    from clld_glottologfamily_plugin.models import Family
+
+    icons = [getattr(i, 'name', i) for i in ORDERED_ICONS]
+    admin_langs = set(admin_additions(ds).get('languages', []))
+    for row in ds['LanguageTable']:
+        lang = data['Variety'][row['ID']]
+        if lang.id not in admin_langs and lang.languageidentifier:
+            continue  # completed from Glottolog
+        if lang.latitude is None and row.get('Latitude') is not None:
+            lang.latitude, lang.longitude = row['Latitude'], row['Longitude']
+        if not lang.macroarea and row.get('Macroarea'):
+            lang.macroarea = row['Macroarea']
+        if not lang.languageidentifier:
+            codes = [('glottolog', row.get('Glottocode') or lang.id)]
+            if row.get('ISO639P3code'):
+                codes.append(('iso639-3', row['ISO639P3code']))
+            for type_, code in codes:
+                key = '{0}:{1}'.format('iso' if type_ == 'iso639-3' else type_, code)
+                ident = data['Identifier'].get(key) or data.add(
+                    common.Identifier, key, id=key, name=code, type=type_)
+                DBSession.add(common.LanguageIdentifier(language=lang, identifier=ident))
+        if lang.family is None and row.get('Family_Glottocode'):
+            fid = row['Family_Glottocode']
+            family = data['Family'].get(fid)
+            if not family:
+                family = data.add(
+                    Family, fid, id=fid, name=row.get('Family_Name') or fid,
+                    description='http://glottolog.org/resource/languoid/id/' + fid,
+                    jsondata=dict(icon=icons[len(data['Family']) % len(icons)]))
+            lang.family = family
+
+
 def main(args):  # pragma: no cover
     ds = args.cldf
     data = Data()
@@ -141,8 +185,17 @@ def main(args):  # pragma: no cover
             name=lang['Name'],
         )
 
+    # Languages added through the admin area (listed in admin-additions.json) keep exactly the
+    # values entered in the admin form (stored in languages.csv); all others are completed from
+    # Glottolog. strict=False: a Glottocode typed in the admin may not be in this Glottolog.
+    admin_langs = set(admin_additions(ds).get('languages', []))
     load_families(
-        data, [(l.id, l) for l in data['Variety'].values() if len(l.id) == 8], glottolog.repos)
+        data,
+        [(l.id, l) for l in data['Variety'].values() if len(l.id) == 8 and l.id not in admin_langs],
+        glottolog.repos,
+        strict=False)
+    DBSession.flush()
+    complete_languages_from_cldf(data, ds)
     DBSession.flush()
 
     # assign color codes:

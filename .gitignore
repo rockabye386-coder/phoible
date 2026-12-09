@@ -41,3 +41,5 @@ nosetests.xml
 .venv
 pserve.log
 pserve.pid
+.admin_password
+.neon_database_url

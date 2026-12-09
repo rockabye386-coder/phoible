@@ -8,6 +8,16 @@
     </a>
 </%block>
 
+<%block name="navextra">
+    % if request.is_admin:
+    <ul class="nav pull-right">
+        <li id="menuitem_admin" class="${'active' if getattr(self.attr, 'active_menu_item', '') == 'admin' else ''}">
+            <a href="${request.route_url('admin')}" title="Admin">Admin</a>
+        </li>
+    </ul>
+    % endif
+</%block>
+
 ${next.body()}
 
 <script>
