@@ -145,3 +145,25 @@ def test_add_and_delete_roundtrip(admin, tmp_store):
     assert not [r for r in tmp_store.rows('languages') if r['ID'] == lid]
     reg = tmp_store.registry()
     assert lid not in reg['languages'] and seg[0]['id'] not in reg['segments'] and inv not in reg['inventories']
+
+
+def test_db_only_mode(admin, env, monkeypatch):
+    """Without a CLDF directory (e.g. on a host with an ephemeral disk) edits go to the database only."""
+    app, tok = admin
+    settings = env['registry'].settings
+    monkeypatch.setitem(settings, 'phoible.admin.store', CldfStore(None, 'false'))
+    lid = 'zqzq9877'
+    app.post('/admin/languages/new', {
+        'csrf_token': tok, 'id': lid, 'name': 'Dbonlyish', 'latitude': '10', 'longitude': '10',
+        'macroarea': 'Africa'}, status=302)
+    try:
+        assert 'Dbonlyish' in app.get('/languages/' + lid).text
+        app.post('/admin/languages/%s/edit' % lid, {
+            'csrf_token': tok, 'id': lid, 'name': 'Dbonlyish 2', 'latitude': '10', 'longitude': '10',
+            'macroarea': 'Africa'}, status=302)
+        assert 'Dbonlyish 2' in app.get('/languages/' + lid).text
+        # original data is still protected
+        app.get('/admin/languages/kore1280/edit', status=403)
+    finally:
+        app.post('/admin/languages/%s/delete' % lid, {'csrf_token': tok}, status=302)
+    app.get('/languages/' + lid, status=404)

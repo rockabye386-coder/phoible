@@ -81,3 +81,18 @@ an inventory also removes sources that were added with it and are no longer used
 
 Tests: `python -m pytest -m "not selenium" --no-cov` (the admin round-trip test writes to the database and
 deletes its data again; its CSV writes go to a temporary copy of the CLDF directory).
+
+## Deploying on Render (with the database on Neon)
+
+`render.yaml` describes a free Render web service. The database is a Postgres on
+[Neon](https://neon.tech) loaded with `pg_dump`/`pg_restore` from a local `clld initdb` run.
+
+* Build command: `pip install -r requirements-render.txt && pip install --no-deps -e .`
+* Start command: `pserve production.ini http_port=$PORT`
+* Python: 3.13.5 (`PYTHON_VERSION`)
+* Environment variables: `DATABASE_URL` (Neon connection string, `sslmode=require`),
+  `PHOIBLE_ADMIN_PASSWORD` (password for `/admin`).
+
+`production.ini` saves admin edits to the database only (`phoible.cldf_sync = false`), since the
+disk on the host is ephemeral and there is no CLDF checkout there. Note that re-running
+`clld initdb` from the CLDF data would therefore not contain edits made on the hosted site.

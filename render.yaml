@@ -1,0 +1,18 @@
+# Render Blueprint: free web service; the database lives on Neon (set DATABASE_URL in the dashboard).
+services:
+  - type: web
+    name: phoible
+    runtime: python
+    plan: free
+    branch: deploy
+    region: frankfurt
+    buildCommand: pip install -r requirements-render.txt && pip install --no-deps -e .
+    startCommand: pserve production.ini http_port=$PORT
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: DATABASE_URL
+        sync: false
+      - key: PHOIBLE_ADMIN_PASSWORD
+        sync: false

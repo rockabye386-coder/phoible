@@ -7,6 +7,7 @@ import logging
 from pathlib import Path
 
 from pyramid.session import SignedCookieSessionFactory
+from pyramid.settings import asbool
 
 log = logging.getLogger(__name__)
 SESSION_KEY = 'phoible_admin'
@@ -55,11 +56,15 @@ def includeme(config):
     # the signing secret is derived from the password, so changing it logs everybody out
     secret = hmac.new(password.encode('utf8'), b'phoible-admin-session', hashlib.sha256).hexdigest()
     config.set_session_factory(SignedCookieSessionFactory(
-        secret, cookie_name=COOKIE_NAME, httponly=True, samesite='Lax', timeout=8 * 3600,
+        secret, cookie_name=COOKIE_NAME, httponly=True, samesite='Lax',
+        secure=asbool(settings.get('phoible.cookie_secure', False)), timeout=8 * 3600,
         reissue_time=600))
-    cldf_dir = settings.get('phoible.cldf_dir') or str(
+    cldf_dir = settings.get('phoible.cldf_dir') or os.environ.get('PHOIBLE_CLDF_DIR') or str(
         Path(__file__).resolve().parent.parent.parent.parent / 'phoible-data' / 'phoible-cldf' / 'cldf')
-    settings['phoible.admin.store'] = CldfStore(cldf_dir)
+    settings['phoible.admin.store'] = CldfStore(
+        cldf_dir, settings.get('phoible.cldf_sync') or os.environ.get('PHOIBLE_CLDF_SYNC') or 'auto')
+    if settings['phoible.admin.store'].db_only:
+        log.info('Admin edits are saved to the database only (no CLDF files are written)')
     config.add_request_method(is_admin, 'is_admin', reify=True)
 
     for name, pattern in [

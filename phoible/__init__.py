@@ -52,9 +52,24 @@ class RdfDump(Download):
     ext = 'n3'
 
 
+def database_url_from_env(env=None):
+    """Return the SQLAlchemy URL from $DATABASE_URL (as set by hosts like Render/Neon) or None."""
+    import os
+    url = (os.environ if env is None else env).get('DATABASE_URL', '').strip()
+    if not url:
+        return None
+    for old in ('postgres://', 'postgresql+psycopg2://'):
+        if url.startswith(old):
+            url = 'postgresql://' + url[len(old):]
+    return url
+
+
 def main(global_config, **settings):
     """ This function returns a Pyramid WSGI application.
     """
+    url = database_url_from_env()
+    if url:
+        settings['sqlalchemy.url'] = url
     settings['route_patterns'] = {
         'contributions': '/inventories',
         'contribution': r'/inventories/view/{id:[^/\.]+}',

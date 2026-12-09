@@ -16,7 +16,7 @@
         </ul>
     </div>
     % endif
-    % if not store.available:
+    % if not store.available and not store.db_only:
     <div class="alert alert-error">
         The CLDF dataset directory <code>${store.dir}</code> was not found, so nothing can be saved.
         Set <code>phoible.cldf_dir</code> in development.ini.

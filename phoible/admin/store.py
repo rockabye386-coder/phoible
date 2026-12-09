@@ -31,12 +31,32 @@ class StoreError(Exception):
 
 
 class CldfStore:
-    def __init__(self, directory):
+    """`sync` controls whether edits are mirrored to the CLDF files:
+
+    - 'true':  always (error if the directory is missing),
+    - 'false': never, edits only go to the database (e.g. on a host with an ephemeral disk),
+    - 'auto':  mirror if the CLDF directory exists, otherwise database only.
+    """
+    def __init__(self, directory, sync='auto'):
         self.dir = Path(directory).resolve() if directory else None
+        sync = str(sync).strip().lower() if sync is not None else 'auto'
+        if sync in ('false', '0', 'no', 'off'):
+            self.sync = False
+        elif sync in ('true', '1', 'yes', 'on'):
+            self.sync = True
+        else:
+            self.sync = self._exists()
+
+    def _exists(self):
+        return bool(self.dir) and (self.dir / 'StructureDataset-metadata.json').exists()
 
     @property
     def available(self):
-        return bool(self.dir) and (self.dir / 'StructureDataset-metadata.json').exists()
+        return self._exists()
+
+    @property
+    def db_only(self):
+        return not self.sync
 
     def _check(self):
         if not self.available:
@@ -84,12 +104,16 @@ class CldfStore:
             return list(csv.DictReader(f))
 
     def ids(self, table):
+        if self.db_only:
+            return []
         with self._path(table).open(encoding='utf8', newline='') as f:
             r = csv.reader(f)
             next(r)
             return [row[0] for row in r if row]
 
     def append(self, table, rows):
+        if self.db_only:
+            return
         if not rows:
             return
         with _LOCK:
@@ -112,6 +136,8 @@ class CldfStore:
 
     def remove(self, table, ids=None, where=None):
         """Remove rows whose ID is in `ids` or for which `where(row_dict)` is true."""
+        if self.db_only:
+            return 0
         ids = set(ids or [])
         with _LOCK:
             p = self._path(table)
@@ -133,6 +159,8 @@ class CldfStore:
 
     def replace(self, table, row):
         """Replace the row with the same ID (appends if it does not exist)."""
+        if self.db_only:
+            return
         with _LOCK:
             self.remove(table, ids=[row['ID']])
             self.append(table, [row])
@@ -145,7 +173,7 @@ class CldfStore:
 
     def append_bib(self, entries):
         """`entries`: list of BibTeX strings."""
-        if not entries:
+        if not entries or self.db_only:
             return
         with _LOCK:
             p = self.bibpath
@@ -159,7 +187,7 @@ class CldfStore:
 
     def remove_bib(self, keys):
         keys = set(keys)
-        if not keys:
+        if not keys or self.db_only:
             return 0
         with _LOCK:
             p = self.bibpath
@@ -188,7 +216,19 @@ class CldfStore:
         self._check()
         return self.dir / REGISTRY
 
+    def _db_dataset(self):
+        from clld.db.meta import DBSession
+        from clld.db.models.common import Dataset
+        return DBSession.query(Dataset).first()
+
     def registry(self):
+        if self.db_only:
+            # no CLDF directory: the list of admin-added items lives in the dataset's jsondata
+            ds = self._db_dataset()
+            reg = dict((ds.jsondata or {}).get('admin_additions') or {}) if ds else {}
+            for k in REGISTRY_KEYS:
+                reg[k] = list(reg.get(k, []))
+            return reg
         if not self.available or not self.regpath.exists():
             return {k: [] for k in REGISTRY_KEYS}
         reg = json.loads(self.regpath.read_text(encoding='utf8'))
@@ -197,6 +237,17 @@ class CldfStore:
         return reg
 
     def register(self, kind, oid, add=True):
+        if self.db_only:
+            ds = self._db_dataset()
+            reg = self.registry()
+            if add and oid not in reg[kind]:
+                reg[kind].append(oid)
+            elif not add and oid in reg[kind]:
+                reg[kind].remove(oid)
+            data = dict(ds.jsondata or {})
+            data['admin_additions'] = reg
+            ds.jsondata = data  # assign a new dict so that the change is detected
+            return
         with _LOCK:
             p = self.regpath
             self._backup(p)
