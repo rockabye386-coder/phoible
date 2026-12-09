@@ -36,3 +36,8 @@ nosetests.xml
 .pydevproject
 .idea
 
+
+# Local run artifacts
+.venv
+pserve.log
+pserve.pid
